@@ -4,7 +4,6 @@ import numpy as np
 
 st.set_page_config(page_title="Wamo Model Benchmark", layout="wide")
 
-# ── Custom CSS ────────────────────────────────────────────────────────────────
 st.markdown("""
 <style>
     body, .stApp { background-color: #0a0f1e; color: #e2e8f0; }
@@ -18,7 +17,6 @@ st.markdown("""
     }
     .best-label { color: #34d399; font-weight: 700; font-size: 15px; }
     .note-label { color: #64748b; font-size: 12px; }
-    div[data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -27,22 +25,22 @@ metrics = {
     "CHL-A": {
         "RMSE": {"RF": 1.0236, "RF-HPO": 1.0117, "Ridge": None, "KNN": None,  "SVR": None},
         "MAE":  {"RF": 0.7642, "RF-HPO": 0.8225, "Ridge": None, "KNN": None,  "SVR": None},
-        "R²":   {"RF": 0.2452, "RF-HPO": 0.2626, "Ridge": 0.6647, "KNN": 0.2419, "SVR": 0.2978},
+        "R2":   {"RF": 0.2452, "RF-HPO": 0.2626, "Ridge": 0.6647, "KNN": 0.2419, "SVR": 0.2978},
     },
     "TURBIDITY": {
         "RMSE": {"RF": 1.0295, "RF-HPO": 1.6711, "Ridge": None, "KNN": None,  "SVR": None},
         "MAE":  {"RF": 0.7181, "RF-HPO": 1.3952, "Ridge": None, "KNN": None,  "SVR": None},
-        "R²":   {"RF": 0.7292, "RF-HPO": 0.2864, "Ridge": 0.6828, "KNN": 0.4744, "SVR": 0.6612},
+        "R2":   {"RF": 0.7292, "RF-HPO": 0.2864, "Ridge": 0.6828, "KNN": 0.4744, "SVR": 0.6612},
     },
     "DISSOLVED OXYGEN": {
         "RMSE": {"RF": 1.9658, "RF-HPO": 2.0940, "Ridge": None, "KNN": None,  "SVR": None},
         "MAE":  {"RF": 1.4924, "RF-HPO": 1.6071, "Ridge": None, "KNN": None,  "SVR": None},
-        "R²":   {"RF": 0.6678, "RF-HPO": 0.6230, "Ridge": 0.7081, "KNN": 0.4912, "SVR": 0.5457},
+        "R2":   {"RF": 0.6678, "RF-HPO": 0.6230, "Ridge": 0.7081, "KNN": 0.4912, "SVR": 0.5457},
     },
     "PH": {
         "RMSE": {"RF": 0.0934, "RF-HPO": 0.0769, "Ridge": None, "KNN": None,  "SVR": None},
         "MAE":  {"RF": 0.0730, "RF-HPO": 0.0602, "Ridge": None, "KNN": None,  "SVR": None},
-        "R²":   {"RF": 0.3070, "RF-HPO": 0.5301, "Ridge": 0.5723, "KNN": 0.1855, "SVR": 0.0917},
+        "R2":   {"RF": 0.3070, "RF-HPO": 0.5301, "Ridge": 0.5723, "KNN": 0.1855, "SVR": 0.0917},
     },
 }
 
@@ -54,6 +52,13 @@ summary = {
 }
 
 MODELS = ["RF", "RF-HPO", "Ridge", "KNN", "SVR"]
+MODEL_LABELS = {
+    "RF":     "Random Forest",
+    "RF-HPO": "RF + HPO",
+    "Ridge":  "Ridge (Linear)",
+    "KNN":    "K-Nearest Neighbors",
+    "SVR":    "Support Vector Regressor",
+}
 
 # ── Header ────────────────────────────────────────────────────────────────────
 st.markdown("## 🌊 Wamo Forecasting Pipeline")
@@ -62,12 +67,7 @@ st.caption("RF · RF-HPO · Ridge · KNN · SVR across 4 water quality targets")
 st.divider()
 
 # ── Target selector ───────────────────────────────────────────────────────────
-target = st.radio(
-    "Select Target Variable",
-    list(metrics.keys()),
-    horizontal=True,
-)
-
+target = st.radio("Select Target Variable", list(metrics.keys()), horizontal=True)
 st.divider()
 
 # ── Build DataFrame ───────────────────────────────────────────────────────────
@@ -75,45 +75,59 @@ rows = []
 for model in MODELS:
     rmse = metrics[target]["RMSE"][model]
     mae  = metrics[target]["MAE"][model]
-    r2   = metrics[target]["R²"][model]
+    r2   = metrics[target]["R2"][model]
     rows.append({
-        "Model":       model,
-        "Full Name":   {"RF":"Random Forest","RF-HPO":"RF + HPO","Ridge":"Ridge (Linear)",
-                        "KNN":"K-Nearest Neighbors","SVR":"Support Vector Regressor"}[model],
-        "RMSE ↓":      rmse,
-        "MAE ↓":       mae,
-        "R² ↑":        r2,
+        "Model":      model,
+        "Full Name":  MODEL_LABELS[model],
+        "RMSE ↓":     rmse,
+        "MAE ↓":      mae,
+        "R² ↑":       r2,
     })
 
 df = pd.DataFrame(rows)
 
-# ── Highlight helpers ─────────────────────────────────────────────────────────
-def highlight_best(df):
-    styled = pd.DataFrame("", index=df.index, columns=df.columns)
-    for col, lower_is_better in [("RMSE ↓", True), ("MAE ↓", True), ("R² ↑", False)]:
-        valid = df[col].dropna()
-        if valid.empty:
-            continue
-        best_val = valid.min() if lower_is_better else valid.max()
-        best_idx = df[col][df[col] == best_val].index
-        for i in best_idx:
-            styled.at[i, col] = "background-color: #14532d; color: #86efac; font-weight: bold"
-    return styled
+# ── Style without matplotlib ──────────────────────────────────────────────────
+def style_row(row):
+    styles = [""] * len(row)
+    return styles
 
 def color_r2(val):
     if pd.isna(val):
-        return "color: #334155"
+        return "color: #475569"
     if val >= 0.65:
-        return "color: #34d399; font-weight: 600"
+        return "background-color: #14532d; color: #86efac; font-weight: 600"
     elif val >= 0.45:
-        return "color: #fbbf24; font-weight: 600"
+        return "background-color: #713f12; color: #fde68a; font-weight: 600"
     else:
-        return "color: #f87171"
+        return "background-color: #450a0a; color: #fca5a5; font-weight: 600"
 
-styled_df = (
+def color_rmse_mae(val):
+    if pd.isna(val):
+        return "color: #334155"
+    return "color: #94a3b8"
+
+def highlight_best_rmse(s):
+    valid = s.dropna()
+    if valid.empty:
+        return [""] * len(s)
+    best = valid.min()
+    return ["background-color: #14532d; color: #86efac; font-weight: 700"
+            if (v == best and pd.notna(v)) else "" for v in s]
+
+def highlight_best_r2(s):
+    valid = s.dropna()
+    if valid.empty:
+        return [""] * len(s)
+    best = valid.max()
+    return ["border: 2px solid #38bdf8"
+            if (v == best and pd.notna(v)) else "" for v in s]
+
+styled = (
     df.style
-    .apply(highlight_best, axis=None)
-    .applymap(color_r2, subset=["R² ↑"])
+    .applymap(color_r2,       subset=["R² ↑"])
+    .applymap(color_rmse_mae, subset=["RMSE ↓", "MAE ↓"])
+    .apply(highlight_best_rmse, subset=["RMSE ↓"])
+    .apply(highlight_best_rmse, subset=["MAE ↓"])
     .format({
         "RMSE ↓": lambda x: f"{x:.4f}" if pd.notna(x) else "—",
         "MAE ↓":  lambda x: f"{x:.4f}" if pd.notna(x) else "—",
@@ -121,30 +135,35 @@ styled_df = (
     })
     .set_properties(**{
         "background-color": "#0f172a",
-        "color": "#e2e8f0",
-        "border": "1px solid #1e293b",
+        "color":            "#e2e8f0",
+        "border":           "1px solid #1e293b",
+        "font-size":        "14px",
     })
     .set_table_styles([{
         "selector": "th",
         "props": [
             ("background-color", "#0d1117"),
-            ("color", "#94a3b8"),
-            ("font-size", "13px"),
-            ("text-transform", "uppercase"),
-            ("letter-spacing", "0.08em"),
-            ("border-bottom", "1px solid #1e293b"),
+            ("color",            "#94a3b8"),
+            ("font-size",        "12px"),
+            ("text-transform",   "uppercase"),
+            ("letter-spacing",   "0.08em"),
+            ("border-bottom",    "2px solid #1e293b"),
+            ("padding",          "10px 14px"),
         ]
+    }, {
+        "selector": "td",
+        "props": [("padding", "10px 14px")]
     }])
 )
 
-st.dataframe(styled_df, use_container_width=True, hide_index=True)
+st.dataframe(styled, use_container_width=True, hide_index=True)
 
 # ── Legend ────────────────────────────────────────────────────────────────────
-col1, col2, col3, col4 = st.columns(4)
-col1.markdown("🥇 **Green cell** = Best in column")
-col2.markdown("🟢 **R² ≥ 0.65** = Good")
-col3.markdown("🟡 **R² ≥ 0.45** = Moderate")
-col4.markdown("🔴 **R² < 0.45** = Weak")
+c1, c2, c3, c4 = st.columns(4)
+c1.markdown("🥇 **Green cell** = Best RMSE/MAE")
+c2.markdown("🟢 **R² ≥ 0.65** = Good")
+c3.markdown("🟡 **R² ≥ 0.45** = Moderate")
+c4.markdown("🔴 **R² < 0.45** = Weak")
 
 st.divider()
 
@@ -153,33 +172,44 @@ st.markdown("#### 🏆 Best R² per Target")
 cols = st.columns(4)
 for col, (t_name, (val, note)) in zip(cols, summary.items()):
     with col:
-        active = "border: 1px solid #38bdf8;" if t_name == target else "border: 1px solid #1e293b;"
+        border = "border: 1px solid #38bdf8;" if t_name == target else "border: 1px solid #1e293b;"
         st.markdown(f"""
-        <div class="metric-card" style="{active}">
-            <div style="font-size:10px;color:#475569;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:4px">
-                {t_name}
-            </div>
+        <div class="metric-card" style="{border}">
+            <div style="font-size:10px;color:#475569;text-transform:uppercase;
+                        letter-spacing:0.1em;margin-bottom:4px">{t_name}</div>
             <div class="best-label">{val}</div>
             <div class="note-label">{note}</div>
         </div>
         """, unsafe_allow_html=True)
 
-# ── Full comparison across all targets ───────────────────────────────────────
 st.divider()
-with st.expander("📊 View R² Comparison Across ALL Targets"):
+
+# ── All-targets R² heatmap (NO matplotlib) ────────────────────────────────────
+with st.expander("📊 View R² Across ALL Targets"):
     all_rows = []
     for t_name, t_data in metrics.items():
         for model in MODELS:
             all_rows.append({
-                "Target": t_name,
                 "Model":  model,
-                "R² ↑":  t_data["R²"][model],
+                "Target": t_name,
+                "R²":     t_data["R2"][model],
             })
-    df_all = pd.DataFrame(all_rows).pivot(index="Model", columns="Target", values="R² ↑")
+    df_all = pd.DataFrame(all_rows).pivot(index="Model", columns="Target", values="R²")
+
+    def color_cell(val):
+        if pd.isna(val):
+            return "color: #334155"
+        if val >= 0.65:
+            return "background-color: #14532d; color: #86efac; font-weight: 600"
+        elif val >= 0.45:
+            return "background-color: #713f12; color: #fde68a; font-weight: 600"
+        else:
+            return "background-color: #450a0a; color: #fca5a5; font-weight: 600"
+
     st.dataframe(
         df_all.style
-        .background_gradient(cmap="RdYlGn", axis=None, vmin=0, vmax=1)
+        .applymap(color_cell)
         .format(lambda x: f"{x:.4f}" if pd.notna(x) else "—"),
         use_container_width=True
     )
-    st.caption("Color scale: 🟢 Green = Higher R² (better) · 🔴 Red = Lower R²")
+    st.caption("🟢 R² ≥ 0.65 Good  ·  🟡 R² ≥ 0.45 Moderate  ·  🔴 R² < 0.45 Weak")
